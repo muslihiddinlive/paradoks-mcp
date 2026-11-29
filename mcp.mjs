@@ -1,6 +1,8 @@
 // Paradoks MCP: Telegram + GitHub + Cloudflare + Netlify + Render + YouTube + Google Drive + Google Sheets (Streamable HTTP, stateless).
 // Tokenlar har tool chaqiruvida beriladi va HECH QACHON saqlanmaydi yoki log qilinmaydi.
 
+import { GH_TOOLS, runGithub } from "./lib/github.mjs";
+
 const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,}$/;
 const MAX_OUT = 20000;
 
@@ -670,227 +672,6 @@ function finishP(result, token, isError) {
   return { content: [{ type: "text", text: out }], ...(isError ? { isError: true } : {}) };
 }
 
-// ───────────── GitHub tools (token har chaqiruvda beriladi, saqlanmaydi) ─────────────
-const GH_TOKEN_RE = /^(ghp_|gho_|ghu_|ghs_|github_pat_)[A-Za-z0-9_]{20,}$/;
-const _dec = new TextDecoder();
-function b64enc(str) {
-  const bytes = _enc.encode(str);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-function b64dec(b64) {
-  const bin = atob(String(b64).replace(/\s/g, ""));
-  return _dec.decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
-}
-const cp = (p) => String(p || "").replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
-
-function ghTool(name, description, props = {}, required = []) {
-  return {
-    name, gh: true, description,
-    inputSchema: {
-      type: "object",
-      properties: { token: s("GitHub token (fine-grained PAT yoki ghp_...)"), ...props },
-      required: ["token", ...required],
-    },
-  };
-}
-const gOwner = s("Repo egasi (username yoki tashkilot)");
-const gRepo = s("Repo nomi");
-const gPath = s("Fayl yoki papka yo'li, masalan src/index.js");
-const gBranch = s("Branch (bo'sh bo'lsa default branch)");
-
-const GH_TOOLS = [
-  ghTool("gh_whoami", "GitHub token kimniki ekanini ko'rsatadi (tekshirish uchun)"),
-  ghTool("gh_list_repos", "Foydalanuvchining repolari ro'yxati (oxirgi yangilanish bo'yicha)", {
-    per_page: n("Nechta repo (1-100, default 30)"),
-  }),
-  ghTool("gh_create_repo", "Yangi repo yaratish", {
-    name: s("Repo nomi"), description: s("Tavsif"),
-    private: { type: "boolean", description: "Private bo'lsinmi (default false)" },
-  }, ["name"]),
-  ghTool("gh_list_dir", "Repo papkasidagi fayllar ro'yxati (path bo'sh = ildiz)", {
-    owner: gOwner, repo: gRepo, path: gPath, ref: gBranch,
-  }, ["owner", "repo"]),
-  ghTool("gh_get_file", "Repodagi fayl matnini o'qish", {
-    owner: gOwner, repo: gRepo, path: gPath, ref: gBranch,
-  }, ["owner", "repo", "path"]),
-  ghTool("gh_put_file", "Bitta faylni yaratish yoki yangilash (commit qiladi). Mavjud bo'lsa sha ni o'zi topadi", {
-    owner: gOwner, repo: gRepo, path: gPath, content: s("Fayl matni (UTF-8)"),
-    message: s("Commit xabari"), branch: gBranch,
-  }, ["owner", "repo", "path", "content", "message"]),
-  ghTool("gh_push_files", "Bir nechta faylni BITTA commit bilan yuborish (push)", {
-    owner: gOwner, repo: gRepo, message: s("Commit xabari"), branch: gBranch,
-    files: {
-      type: "array", description: "Fayllar ro'yxati",
-      items: { type: "object", properties: { path: s("Yo'l"), content: s("Matn (UTF-8)") }, required: ["path", "content"] },
-    },
-  }, ["owner", "repo", "message", "files"]),
-  ghTool("gh_delete_file", "Faylni o'chirish (commit qiladi, tasdiq kerak)", {
-    owner: gOwner, repo: gRepo, path: gPath, message: s("Commit xabari"), branch: gBranch, confirm: confirmP,
-  }, ["owner", "repo", "path", "message"]),
-  ghTool("gh_list_issues", "Issue'lar ro'yxati", {
-    owner: gOwner, repo: gRepo, state: s("open, closed yoki all (default open)"), per_page: n("1-100"),
-  }, ["owner", "repo"]),
-  ghTool("gh_create_issue", "Yangi issue ochish", {
-    owner: gOwner, repo: gRepo, title: s("Sarlavha"), body: s("Matn"),
-    labels: { type: "array", items: { type: "string" }, description: "Label'lar" },
-  }, ["owner", "repo", "title"]),
-  ghTool("gh_api", "Istalgan GitHub REST API so'rovi (PR, release, workflow va boshqalar)", {
-    method: s("GET, POST, PUT, PATCH yoki DELETE"),
-    path: s("Masalan /repos/OWNER/REPO/pulls"),
-    body: o("JSON tana (ixtiyoriy)"), confirm: confirmP,
-  }, ["method", "path"]),
-];
-
-async function gh(token, method, path, body) {
-  if (!/^\/[A-Za-z0-9_\-./%?=&:,+@~]*$/.test(path)) throw new Error("API yo'li noto'g'ri");
-  const res = await fetch("https://api.github.com" + path, {
-    method,
-    headers: {
-      authorization: "Bearer " + token,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "paradoks-mcp",
-      ...(body !== undefined ? { "content-type": "application/json" } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  return { ok: res.ok, status: res.status, data };
-}
-function must(r) {
-  if (!r.ok) {
-    const m = r.data && r.data.message ? r.data.message : JSON.stringify(r.data);
-    throw new Error(`GitHub ${r.status}: ${m}`);
-  }
-  return r.data;
-}
-async function existingSha(token, o, r, path, ref) {
-  const q = ref ? "?ref=" + encodeURIComponent(ref) : "";
-  const x = await gh(token, "GET", `/repos/${o}/${r}/contents/${cp(path)}${q}`);
-  return x.ok && x.data && !Array.isArray(x.data) ? x.data.sha : undefined;
-}
-async function putOne(token, o, r, path, content, message, branch) {
-  const sha = await existingSha(token, o, r, path, branch);
-  const body = { message, content: b64enc(content) };
-  if (branch) body.branch = branch;
-  if (sha) body.sha = sha;
-  const d = must(await gh(token, "PUT", `/repos/${o}/${r}/contents/${cp(path)}`, body));
-  return { path, action: sha ? "updated" : "created", commit: d.commit?.sha, url: d.content?.html_url };
-}
-
-async function runGithub(name, a) {
-  const token = a.token;
-  if (!token || !GH_TOKEN_RE.test(token)) throw new Error("GitHub token noto'g'ri formatda (ghp_... yoki github_pat_...)");
-  const { owner: o, repo: r } = a;
-  let result;
-
-  switch (name) {
-    case "gh_whoami": {
-      const d = must(await gh(token, "GET", "/user"));
-      result = { login: d.login, name: d.name, id: d.id, url: d.html_url, public_repos: d.public_repos };
-      break;
-    }
-    case "gh_list_repos": {
-      const pp = Math.min(Math.max(a.per_page || 30, 1), 100);
-      const d = must(await gh(token, "GET", `/user/repos?per_page=${pp}&sort=updated`));
-      result = d.map((x) => ({ full_name: x.full_name, private: x.private, default_branch: x.default_branch, updated_at: x.updated_at, url: x.html_url }));
-      break;
-    }
-    case "gh_create_repo": {
-      const d = must(await gh(token, "POST", "/user/repos", {
-        name: a.name, description: a.description, private: !!a.private, auto_init: true,
-      }));
-      result = { full_name: d.full_name, url: d.html_url, default_branch: d.default_branch };
-      break;
-    }
-    case "gh_list_dir": {
-      const q = a.ref ? "?ref=" + encodeURIComponent(a.ref) : "";
-      const d = must(await gh(token, "GET", `/repos/${o}/${r}/contents/${cp(a.path)}${q}`));
-      result = Array.isArray(d) ? d.map((x) => ({ name: x.name, type: x.type, size: x.size, path: x.path })) : d;
-      break;
-    }
-    case "gh_get_file": {
-      const q = a.ref ? "?ref=" + encodeURIComponent(a.ref) : "";
-      const d = must(await gh(token, "GET", `/repos/${o}/${r}/contents/${cp(a.path)}${q}`));
-      if (Array.isArray(d) || d.type !== "file") throw new Error("Bu fayl emas (papka yoki submodule). gh_list_dir ishlating.");
-      if (!d.content) throw new Error("Fayl juda katta (>1MB), gh_api bilan raw oling.");
-      result = { path: d.path, sha: d.sha, size: d.size, content: b64dec(d.content) };
-      break;
-    }
-    case "gh_put_file":
-      result = await putOne(token, o, r, a.path, a.content, a.message, a.branch);
-      break;
-    case "gh_push_files": {
-      const files = Array.isArray(a.files) ? a.files : [];
-      if (!files.length) throw new Error("files bo'sh");
-      const repoInfo = must(await gh(token, "GET", `/repos/${o}/${r}`));
-      const branch = a.branch || repoInfo.default_branch || "main";
-      const ref = await gh(token, "GET", `/repos/${o}/${r}/git/ref/heads/${encodeURIComponent(branch)}`);
-      if (!ref.ok) {
-        // bo'sh repo yoki yangi branch: fayllarni ketma-ket yuboramiz
-        const done = [];
-        for (const f of files) done.push(await putOne(token, o, r, f.path, f.content, a.message, a.branch));
-        result = { mode: "sequential", files: done };
-        break;
-      }
-      const baseSha = ref.data.object.sha;
-      const baseCommit = must(await gh(token, "GET", `/repos/${o}/${r}/git/commits/${baseSha}`));
-      const blobs = await Promise.all(files.map(async (f) => {
-        const b = must(await gh(token, "POST", `/repos/${o}/${r}/git/blobs`, { content: String(f.content), encoding: "utf-8" }));
-        return { path: String(f.path).replace(/^\/+/, ""), mode: "100644", type: "blob", sha: b.sha };
-      }));
-      const tree = must(await gh(token, "POST", `/repos/${o}/${r}/git/trees`, { base_tree: baseCommit.tree.sha, tree: blobs }));
-      const commit = must(await gh(token, "POST", `/repos/${o}/${r}/git/commits`, { message: a.message, tree: tree.sha, parents: [baseSha] }));
-      must(await gh(token, "PATCH", `/repos/${o}/${r}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit.sha }));
-      result = { mode: "single-commit", branch, commit: commit.sha, files: blobs.map((b) => b.path) };
-      break;
-    }
-    case "gh_delete_file": {
-      needConfirm(a, `${a.path} fayli o'chiriladi`);
-      const sha = await existingSha(token, o, r, a.path, a.branch);
-      if (!sha) throw new Error("Fayl topilmadi");
-      const body = { message: a.message, sha };
-      if (a.branch) body.branch = a.branch;
-      const d = must(await gh(token, "DELETE", `/repos/${o}/${r}/contents/${cp(a.path)}`, body));
-      result = { deleted: a.path, commit: d.commit?.sha };
-      break;
-    }
-    case "gh_list_issues": {
-      const st = ["open", "closed", "all"].includes(a.state) ? a.state : "open";
-      const pp = Math.min(Math.max(a.per_page || 30, 1), 100);
-      const d = must(await gh(token, "GET", `/repos/${o}/${r}/issues?state=${st}&per_page=${pp}`));
-      result = d.map((x) => ({ number: x.number, title: x.title, state: x.state, user: x.user?.login, pr: !!x.pull_request, url: x.html_url }));
-      break;
-    }
-    case "gh_create_issue": {
-      const d = must(await gh(token, "POST", `/repos/${o}/${r}/issues`, { title: a.title, body: a.body, labels: a.labels }));
-      result = { number: d.number, url: d.html_url };
-      break;
-    }
-    case "gh_api": {
-      const m = String(a.method || "").toUpperCase();
-      if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m)) throw new Error("Method noto'g'ri");
-      if (m === "DELETE") needConfirm(a, "DELETE so'rovi ma'lumotni o'chiradi");
-      const x = await gh(token, m, String(a.path || ""), a.body);
-      result = { status: x.status, data: x.data };
-      if (!x.ok) {
-        let t = JSON.stringify(result).split(token).join("***");
-        return { content: [{ type: "text", text: t.slice(0, MAX_OUT) }], isError: true };
-      }
-      break;
-    }
-    default:
-      throw new Error("Noma'lum tool: " + name);
-  }
-  let out = JSON.stringify(result, null, 1).split(token).join("***");
-  if (out.length > MAX_OUT) out = out.slice(0, MAX_OUT) + "\n...(qirqildi)";
-  return { content: [{ type: "text", text: out }] };
-}
-
 const PUBLIC_TOOLS = [...TOOLS, ...GH_TOOLS, ...P_TOOLS].map(({ method, gh, plat, ...rest }) => rest);
 
 async function runTool(name, args = {}) {
@@ -933,7 +714,7 @@ async function handleRpc(msg) {
         return ok({
           protocolVersion: params?.protocolVersion || "2025-03-26",
           capabilities: { tools: {} },
-          serverInfo: { name: "paradoks-mcp", version: "0.4.1" },
+          serverInfo: { name: "paradoks-mcp", version: "1.1.0" },
         });
       case "ping":
         return ok({});
@@ -1056,7 +837,7 @@ footer a{color:var(--accent)}
 
   <section>
     <h2>GitHub ham ulangan</h2>
-    <p class="lead" style="margin-top:0">Claude repolaringizni o‘qiy oladi, fayl yozadi, bir nechta faylni bitta commit bilan push qiladi, issue ochadi. Buning uchun GitHub token kerak.</p>
+    <p class="lead" style="margin-top:0">Claude repolaringizni o‘qiydi, <b>public reponi tokensiz to‘liq clone qiladi</b> (ZIP orqali, API limitisiz), kod ichidan qidiradi (grep), commit, PR, issue va Actions bilan ishlaydi, bir nechta faylni (binary ham) bitta commit bilan push qiladi, fayl/papka ko‘chiradi, branch va release boshqaradi (81 ta GitHub tool). O‘qish uchun token faqat private repo uchun kerak; yozish uchun token majburiy.</p>
     <ol>
       <li>
         <h3>Token yarating</h3>
