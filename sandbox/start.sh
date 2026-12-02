@@ -6,6 +6,14 @@ set -u
 cd "$(dirname "$0")"
 PORT="${SANDBOX_PORT:-8765}"
 
+# xatolikda sabab GitHub annotation sifatida ham chiqadi (log yopiq bo'lsa ham ko'rinadi)
+fail() {
+  local msg="$1"; shift
+  local body; body="$(for f in "$@"; do echo "--- $f"; tail -c 1500 "$f" 2>/dev/null; done | tr -d '\r' | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+  echo "::error title=SANDBOX_FAIL::${msg}%0A${body}"
+  exit 1
+}
+
 if [ "${1:-up}" = "wait" ]; then
   FAILS=0
   while [ "$FAILS" -lt 3 ]; do
@@ -29,7 +37,7 @@ chmod +x "$CFX" 2>/dev/null || true
 
 nohup "$PY" agent.py > agent.out 2>&1 &
 sleep 2
-if ! curl -fs --max-time 5 "http://127.0.0.1:$PORT/ping" > /dev/null; then echo "agent ishga tushmadi:"; cat agent.out; exit 1; fi
+if ! curl -fs --max-time 5 "http://127.0.0.1:$PORT/ping" > /dev/null; then fail "agent ishga tushmadi" agent.out; fi
 
 nohup "$CFX" tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate > tunnel.log 2>&1 &
 URL=""
@@ -38,7 +46,7 @@ for i in $(seq 1 90); do
   [ -n "$URL" ] && break
   sleep 1
 done
-if [ -z "$URL" ]; then echo "tunnel manzili olinmadi:"; cat tunnel.log; exit 1; fi
+if [ -z "$URL" ]; then fail "tunnel manzili olinmadi" tunnel.log agent.out; fi
 echo "$URL" > sandbox.url
 echo "SANDBOX_URL=$URL"
 echo "::notice title=SANDBOX_URL::SANDBOX_URL=$URL"
