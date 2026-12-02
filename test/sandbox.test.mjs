@@ -9,6 +9,7 @@ const A = (a = {}) => ({ token: GH, ...a });
 
 function route(state = {}) {
   return ({ method, host, path, search, json, headers }) => {
+    if (host === "api.github.com" && path.startsWith("/repos/muslihiddinlive/paradoks-mcp/contents/sandbox/")) return state.rawFail ? J({ message: "Not Found" }, 404) : new Response(`# ${path}\nnomi: paradoks-sandbox agent`);
     if (host === "api.github.com") {
       if (path === "/user") return J({ login: "akajon" });
       if (path === "/repos/akajon/paradoks-sandbox" && method === "GET") return state.noRepo && !state.created ? J({ message: "Not Found" }, 404) : J({ default_branch: "main", size: 1, private: false, id: 5 });
@@ -24,7 +25,7 @@ function route(state = {}) {
       if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/cancel") return J({}, 202);
       if (path.startsWith("/repos/akajon/paradoks-sandbox/git/") || path.startsWith("/repos/akajon/paradoks-sandbox/contents") || path.startsWith("/repos/akajon/paradoks-sandbox/actions/secrets")) return state.git?.({ method, path, json });
     }
-    if (host === "raw.githubusercontent.com") return state.rawFail ? new Response("", { status: 404 }) : new Response(`# ${path}\nnomi: paradoks-sandbox agent`);
+    if (host === "api.github.com" && path.startsWith("/repos/muslihiddinlive/paradoks-mcp/contents/sandbox/")) return state.rawFail ? J({ message: "Not Found" }, 404) : new Response(`# ${path}\nnomi: paradoks-sandbox agent`);
     if (host === "quiet-river-1234.trycloudflare.com") {
       state.agentCalls?.push({ path, json, key: headers["x-key"] });
       if (state.agent401) return J({ ok: false, error: "kalit noto'g'ri" }, 401);
