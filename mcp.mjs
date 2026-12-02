@@ -5,6 +5,7 @@ import { GH_TOOLS, runGithub } from "./lib/github.mjs";
 import { TOOLS, runTelegram } from "./lib/telegram.mjs";
 import { P_TOOLS, runPlatform } from "./lib/platforms.mjs";
 import { X_TOOLS, isExtra, runExtra } from "./lib/extra.mjs";
+import "./lib/sandbox.mjs";
 import { checkLimit } from "./lib/limits.mjs";
 import { PAGE } from "./lib/page.mjs";
 

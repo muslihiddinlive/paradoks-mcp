@@ -1,9 +1,10 @@
 import handler from "../mcp.mjs";
 import { clearGhCache } from "../lib/gh-core.mjs";
 import { resetLimits } from "../lib/limits.mjs";
+import { resetSandbox } from "../lib/sandbox.mjs";
 
 // har bir test oldidan: kesh va so'rov chegarasi hisobini tozalash
-export function fresh() { clearGhCache(); resetLimits(); }
+export function fresh() { clearGhCache(); resetLimits(); resetSandbox(); }
 let id = 1;
 export async function rpc(method, params, url = "http://x/mcp", headers = {}) {
   const r = await handler(new Request(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params }) }));
