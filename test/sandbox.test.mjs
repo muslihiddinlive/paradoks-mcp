@@ -19,7 +19,8 @@ function route(state = {}) {
         return J({ workflow_runs: runs });
       }
       if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/jobs") return J({ jobs: [{ id: 9, name: "linux", status: "in_progress", steps: [{ name: "Agent va tunnel", status: "in_progress" }] }] });
-      if (path === "/repos/akajon/paradoks-sandbox/actions/jobs/9/logs") return new Response(state.logs ?? `boshlandi\nSANDBOX_URL=${URL1}\nSANDBOX_READY os=linux\n`);
+      if (path === "/repos/akajon/paradoks-sandbox/check-runs/9/annotations") return J(state.annotations ?? [{ title: "", message: "Node.js 20 is deprecated" }, { title: "SANDBOX_URL", message: `SANDBOX_URL=${URL1}` }]);
+      if (path === "/repos/akajon/paradoks-sandbox/actions/jobs/9/logs") return state.logsFail ? new Response("", { status: 404 }) : new Response(state.logs ?? `boshlandi\nSANDBOX_URL=${URL1}\nSANDBOX_READY os=linux\n`);
       if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/cancel") return J({}, 202);
       if (path.startsWith("/repos/akajon/paradoks-sandbox/git/") || path.startsWith("/repos/akajon/paradoks-sandbox/contents") || path.startsWith("/repos/akajon/paradoks-sandbox/actions/secrets")) return state.git?.({ method, path, json });
     }
@@ -62,7 +63,7 @@ test("sandbox_setup: repo yaratadi, fayllarni yuklaydi, kalitni tokendan olib se
     assert.ok(!r.isError, text(r));
     assert.equal(st.created.name, "paradoks-sandbox"); assert.equal(st.created.private, false);
     const paths = pushed.__tree.map((e) => e.path).sort();
-    assert.deepEqual(paths, [".github/workflows/sandbox.yml", "README.md", "agent.py", "start.sh"]);
+    assert.deepEqual(paths, [".github/workflows/sandbox.yml", "README.md", "agent.py", "android-boot.sh", "start.sh"]);
     assert.equal(pushed.__tree.find((e) => e.path === "start.sh").mode, "100755");
     assert.ok(secretPut.encrypted_value && secretPut.key_id === "k");
     assert.ok(!JSON.stringify(s.log).includes(KEY), "ochiq kalit tarmoqqa ketmadi (faqat shifrlangan)");
@@ -100,10 +101,10 @@ test("sandbox_status: holatlar (none, queued, booting, ready, stopped)", async (
     assert.match(text(await call("sandbox_status", A())), /"state": "queued"/);
     st.runs = [{ id: 77, status: "completed", conclusion: "success", created_at: "x" }];
     assert.match(text(await call("sandbox_status", A())), /"state": "stopped"/);
-    st.runs = undefined; st.logs = "hali yo'q"; 
+    st.runs = undefined; st.logs = "hali yo'q"; st.annotations = [];
     let t = text(await call("sandbox_status", A()));
     assert.match(t, /"state": "booting"/); assert.match(t, /Agent va tunnel/);
-    st.logs = undefined; st.agent = ({ path }) => path === "/info" ? J({ ok: true, os: "linux", screen: { width: 1280, height: 800 }, uptime_s: 12, left_s: 3000 }) : null;
+    st.logs = undefined; st.annotations = undefined; st.agent = ({ path }) => path === "/info" ? J({ ok: true, os: "linux", screen: { width: 1280, height: 800 }, uptime_s: 12, left_s: 3000 }) : null;
     t = text(await call("sandbox_status", A()));
     assert.match(t, /"state": "ready"/); assert.match(t, /"width": 1280/);
   } finally { s.restore(); }
@@ -140,12 +141,12 @@ test("boshqaruv: x-key tokendan olinadi, skrinshot RASM sifatida qaytadi, so'rov
 
 test("xatolar: tayyor emas, noto'g'ri kalit, tunnel uzildi (qayta kashf etadi), url tekshiruvi", async () => {
   fresh();
-  const st = { logs: "hali yo'q" };
+  const st = { logs: "hali yo'q", annotations: [] };
   const s = stubFetch(route(st));
   try {
     let r = await call("sandbox_click", A({ x: 1, y: 1 }));
     assert.ok(r.isError && /hali tayyor emas/.test(text(r)) && /Agent va tunnel/.test(text(r)));
-    st.logs = undefined; st.agent401 = true;
+    st.logs = undefined; st.annotations = undefined; st.agent401 = true;
     r = await call("sandbox_click", A({ x: 1, y: 1 }));
     assert.ok(r.isError && /sandbox_setup/.test(text(r)));
     st.agent401 = false; st.agentDown = true;
@@ -181,5 +182,14 @@ test("gh_release_asset_url: private repo uchun imzolangan havola, tokenni sandbo
     assert.match(text(r), /release-assets\.githubusercontent\.com\/signed\?sig=abc/);
     assert.ok(!text(r).includes(GH));
     assert.ok((await call("gh_release_asset_url", { token: GH, owner: "o", repo: "r", name: "yoq.apk" })).isError);
+  } finally { s.restore(); }
+});
+
+test("tunnel manzili annotation bo'lmasa job logidan olinadi (zaxira)", async () => {
+  fresh();
+  const s = stubFetch(route({ annotations: [], agent: ({ path }) => path === "/info" ? J({ ok: true, os: "linux", screen: { width: 1, height: 1 }, uptime_s: 1, left_s: 1 }) : null }));
+  try {
+    const r = await call("sandbox_status", A());
+    assert.match(text(r), /"state": "ready"/);
   } finally { s.restore(); }
 });

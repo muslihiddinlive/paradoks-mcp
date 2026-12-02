@@ -42,10 +42,10 @@ jobs:
         run: |
           [[ "$RES" =~ ^[0-9]{3,4}x[0-9]{3,4}$ ]] || RES=1280x800
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xdotool scrot openbox xterm x11-apps python3-pil fonts-dejavu-core
-          Xvfb :99 -screen 0 ${RES}x24 &
+          sudo apt-get install -y -qq xvfb xdotool scrot openbox xterm x11-apps python3-pil fonts-dejavu-core xfonts-base
+          nohup Xvfb :99 -screen 0 ${RES}x24 > xvfb.log 2>&1 &
           sleep 2
-          DISPLAY=:99 openbox &
+          DISPLAY=:99 nohup openbox > openbox.log 2>&1 &
           sleep 1
       - name: Agent va tunnel
         env:
@@ -54,7 +54,9 @@ jobs:
           SANDBOX_TTL_MIN: ${{ inputs.ttl_minutes }}
           SANDBOX_IDLE_MIN: ${{ inputs.idle_minutes }}
           DISPLAY: ":99"
-        run: bash start.sh
+        run: bash start.sh up
+      - name: Sessiya (to'xtaguncha)
+        run: bash start.sh wait
 
   android:
     if: ${{ inputs.os == 'android' }}
@@ -71,20 +73,20 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "KVM YO'Q"
           python3 -m pip install --quiet pillow || true
-      - name: Emulyator, agent va tunnel
-        uses: reactivecircus/android-emulator-runner@v2
+      - name: Emulyator
+        run: bash android-boot.sh
+      - name: Agent va tunnel
         env:
           SANDBOX_KEY: ${{ secrets.SANDBOX_KEY }}
           SANDBOX_MODE: android
           SANDBOX_TTL_MIN: ${{ inputs.ttl_minutes }}
           SANDBOX_IDLE_MIN: ${{ inputs.idle_minutes }}
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: bash start.sh
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash start.sh up
+      - name: Sessiya (to'xtaguncha)
+        run: bash start.sh wait
 
   windows:
     if: ${{ inputs.os == 'windows' }}
@@ -104,4 +106,7 @@ jobs:
           SANDBOX_MODE: windows
           SANDBOX_TTL_MIN: ${{ inputs.ttl_minutes }}
           SANDBOX_IDLE_MIN: ${{ inputs.idle_minutes }}
-        run: bash start.sh
+        run: bash start.sh up
+      - name: Sessiya (to'xtaguncha)
+        shell: bash
+        run: bash start.sh wait
