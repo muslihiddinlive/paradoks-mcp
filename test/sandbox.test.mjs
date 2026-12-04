@@ -20,7 +20,7 @@ function route(state = {}) {
         return J({ workflow_runs: runs });
       }
       if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/jobs") return J({ jobs: [{ id: 9, name: "linux", status: "in_progress", steps: [{ name: "Agent va tunnel", status: "in_progress" }] }] });
-      if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/artifacts") return J({ artifacts: state.artifacts ?? [{ name: "sbx-quiet-river-1234", expired: false }] });
+      if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/artifacts") return J({ artifacts: state.artifacts ?? [{ name: "sbx-cf-quiet-river-1234", expired: false }] });
       if (path === "/repos/akajon/paradoks-sandbox/check-runs/9/annotations") return J(state.annotations ?? [{ title: "", message: "Node.js 20 is deprecated" }, { title: "SANDBOX_URL", message: `SANDBOX_URL=${URL1}` }]);
       if (path === "/repos/akajon/paradoks-sandbox/actions/jobs/9/logs") return state.logsFail ? new Response("", { status: 404 }) : new Response(state.logs ?? `boshlandi\nSANDBOX_URL=${URL1}\nSANDBOX_READY os=linux\n`);
       if (path === "/repos/akajon/paradoks-sandbox/actions/runs/77/cancel") return J({}, 202);
@@ -198,13 +198,29 @@ test("tunnel manzili annotation bo'lmasa job logidan olinadi (zaxira)", async ()
 
 test("tunnel manzili artifact nomidan olinadi (sessiya davomida), muddati o'tgan yoki begona nom e'tiborga olinmaydi", async () => {
   fresh();
-  const st = { annotations: [], logsFail: true, artifacts: [{ name: "sbx-old-one", expired: true }, { name: "boshqa-nom", expired: false }, { name: "sbx-quiet-river-1234", expired: false }], agent: ({ path }) => path === "/info" ? J({ ok: true, os: "linux", screen: { width: 1, height: 1 }, uptime_s: 1, left_s: 1 }) : null };
+  const st = { annotations: [], logsFail: true, artifacts: [{ name: "sbx-cf-old-one", expired: true }, { name: "boshqa-nom", expired: false }, { name: "sbx-cf-quiet-river-1234", expired: false }], agent: ({ path }) => path === "/info" ? J({ ok: true, os: "linux", screen: { width: 1, height: 1 }, uptime_s: 1, left_s: 1 }) : null };
   const s = stubFetch(route(st));
   try {
     const r = await call("sandbox_status", A());
     assert.match(text(r), /quiet-river-1234\.trycloudflare\.com/); assert.match(text(r), /"state": "ready"/);
-    st.artifacts = [{ name: "sbx-old-one", expired: true }, { name: "sbx-EVIL.example", expired: false }];
+    st.artifacts = [{ name: "sbx-cf-old-one", expired: true }, { name: "sbx-cf-EVIL.example", expired: false }, { name: "sbx-evil-abc", expired: false }];
     fresh();
     assert.match(text(await call("sandbox_status", A())), /"state": "booting"/);
+  } finally { s.restore(); }
+});
+
+test("zaxira tunnel provayderi (localhost.run) manzili ham taniladi", async () => {
+  fresh();
+  const calls = [];
+  const s = stubFetch((req) => {
+    if (req.host === "abc123.lhr.life") { calls.push(req.path); return J({ ok: true, os: "linux", screen: { width: 1, height: 1 }, uptime_s: 1, left_s: 1 }); }
+    return route({ annotations: [], artifacts: [{ name: "sbx-lhr-abc123", expired: false }] })(req);
+  });
+  try {
+    const r = await call("sandbox_status", A());
+    assert.match(text(r), /abc123\.lhr\.life/); assert.match(text(r), /"state": "ready"/);
+    const ok = await call("sandbox_info", A({ tunnel_url: "https://abc123.lhr.life" }));
+    assert.ok(!ok.isError, text(ok));
+    assert.ok((await call("sandbox_info", A({ tunnel_url: "https://abc123.lhr.life.evil.com" }))).isError);
   } finally { s.restore(); }
 });

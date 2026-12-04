@@ -58,9 +58,8 @@ jobs:
       - name: Manzilni e'lon qilish
         shell: bash
         run: |
-          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
-          echo "$SUB" > sbx-name.txt
-          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+          cp sandbox.name sbx-name.txt
+          echo "SBX_NAME=$(cat sandbox.name)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.SBX_NAME }}
@@ -99,9 +98,8 @@ jobs:
       - name: Manzilni e'lon qilish
         shell: bash
         run: |
-          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
-          echo "$SUB" > sbx-name.txt
-          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+          cp sandbox.name sbx-name.txt
+          echo "SBX_NAME=$(cat sandbox.name)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.SBX_NAME }}
@@ -132,9 +130,8 @@ jobs:
       - name: Manzilni e'lon qilish
         shell: bash
         run: |
-          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
-          echo "$SUB" > sbx-name.txt
-          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+          cp sandbox.name sbx-name.txt
+          echo "SBX_NAME=$(cat sandbox.name)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.SBX_NAME }}
