@@ -55,6 +55,17 @@ jobs:
           SANDBOX_IDLE_MIN: ${{ inputs.idle_minutes }}
           DISPLAY: ":99"
         run: bash start.sh up
+      - name: Manzilni e'lon qilish
+        shell: bash
+        run: |
+          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
+          echo "$SUB" > sbx-name.txt
+          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SBX_NAME }}
+          path: sbx-name.txt
+          retention-days: 1
       - name: Sessiya (to'xtaguncha)
         run: bash start.sh wait
 
@@ -85,6 +96,17 @@ jobs:
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           bash start.sh up
+      - name: Manzilni e'lon qilish
+        shell: bash
+        run: |
+          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
+          echo "$SUB" > sbx-name.txt
+          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SBX_NAME }}
+          path: sbx-name.txt
+          retention-days: 1
       - name: Sessiya (to'xtaguncha)
         run: bash start.sh wait
 
@@ -107,6 +129,17 @@ jobs:
           SANDBOX_TTL_MIN: ${{ inputs.ttl_minutes }}
           SANDBOX_IDLE_MIN: ${{ inputs.idle_minutes }}
         run: bash start.sh up
+      - name: Manzilni e'lon qilish
+        shell: bash
+        run: |
+          SUB="$(sed -E 's#^https://##; s#\.trycloudflare\.com$##' sandbox.url)"
+          echo "$SUB" > sbx-name.txt
+          echo "SBX_NAME=sbx-$SUB" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SBX_NAME }}
+          path: sbx-name.txt
+          retention-days: 1
       - name: Sessiya (to'xtaguncha)
         shell: bash
         run: bash start.sh wait
